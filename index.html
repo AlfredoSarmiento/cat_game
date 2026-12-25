@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Do Not Open This Door</title>
+  <title>Do Not Open This Hatch</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,8 +11,8 @@
     <button id="btn-sound" type="button" aria-pressed="true">Sound</button>
 
     <header aria-live="polite">
-      <h1 id="title">Do not open this door</h1>
-      <p id="subtitle">Loading cats…</p>
+      <h1 id="title">Do not open this hatch</h1>
+      <p id="subtitle">Waking the crew…</p>
     </header>
 
     <div id="doorway">
@@ -27,24 +27,24 @@
           <span class="eye"><i></i></span><span class="eye"><i></i></span>
         </span>
         <span id="sign"></span>
-        <span class="flap" aria-hidden="true"></span>
-        <span class="knob" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+        <span class="ring" aria-hidden="true"></span>
+        <span class="wheel" aria-hidden="true"></span>
       </button>
     </div>
 
     <div id="floor">
-      <p id="mat" aria-hidden="true">wipe your paws</p>
+      <p id="mat" aria-hidden="true">wipe your flippers</p>
       <a id="link" target="_blank" rel="noopener noreferrer" hidden>
-        <span id="fur" aria-hidden="true"></span>
+        <span class="fins" aria-hidden="true"></span>
         <span id="link-text"></span>
       </a>
     </div>
 
-    <button id="btn-next" type="button">Slam it. Next door.</button>
+    <button id="btn-next" type="button">Seal it. Next hatch.</button>
     <div id="confetti" aria-hidden="true"></div>
   </main>
 
-  <script src="cats/cats.js"></script>
+  <script src="crew/crew.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

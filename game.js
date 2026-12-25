@@ -2,12 +2,12 @@
   "use strict";
 
   // The page is always in one of these states (data-state on #app):
-  //   closed -> open -> horking -> revealed -> closed (next door)
+  //   closed -> open -> alarm -> revealed -> closed (next door)
 
-  const listed = (window.CATS_CONFIG && window.CATS_CONFIG.doors) || [];
-  const DOOR_COLORS = ["#e4572e", "#3d6fd9", "#8a4fbf", "#1f8a5b", "#d63a7c"];
-  const CONFETTI = ["🐟", "🐾", "🧶", "🍞", "🐁"];
-  const HORK_MS = 1300;
+  const listed = (window.CREW_CONFIG && window.CREW_CONFIG.doors) || [];
+  const DOOR_COLORS = ["#c8323c", "#6f8fae", "#e39a1f", "#23909b", "#e0672f"];
+  const CONFETTI = ["⚓", "🐟", "🦆", "🐙", "🦀"];
+  const ALARM_MS = 1300;
   const SLAM_MS = 420;
 
   const $ = (id) => document.getElementById(id);
@@ -72,12 +72,14 @@
 
   const sounds = {
     creak: () => glide([70, 130, 90, 190, 120, 260], { type: "sawtooth", length: 0.8, filter: 900, volume: 0.3 }),
-    meow: () => glide([480, 820, 760, 390], { type: "sawtooth", delay: 0.7, length: 0.6, filter: 1300, volume: 0.35 }),
-    hork: () => [0, 0.35, 0.7].forEach((delay, i) =>
-      glide([110 + i * 25, 240 + i * 40, 80], { type: "sawtooth", delay, length: 0.28, filter: 500, volume: 0.4 })),
-    splat: () => {
-      glide([700, 90], { length: 0.2, volume: 0.25 });
-      glide([260, 520, 300, 460, 340], { delay: 0.2, length: 0.5 });
+    // Bosun's whistle: someone is being piped aboard.
+    whistle: () => glide([1100, 1100, 1900, 1900, 1900, 1150], { type: "sine", delay: 0.7, length: 0.9, volume: 0.1 }),
+    // "Ah-OOO-gah", twice.
+    alarm: () => [0, 0.65].forEach((delay) =>
+      glide([170, 420, 420, 190], { type: "sawtooth", delay, length: 0.6, filter: 700, volume: 0.4 })),
+    launch: () => {
+      glide([900, 110], { length: 0.35, volume: 0.25 });
+      glide([1250, 1240], { type: "sine", delay: 0.5, length: 1.1, volume: 0.15 });
     },
     slam: () => glide([140, 35], { type: "square", length: 0.25, volume: 0.25 }),
   };
@@ -85,23 +87,23 @@
   /* ---------- the four moments ---------- */
 
   function showDoor() {
-    const cat = doors[index];
+    const sailor = doors[index];
     app.dataset.state = "closed";
     app.style.setProperty("--door", DOOR_COLORS[index % DOOR_COLORS.length]);
 
-    $("sign").textContent = cat.sign;
-    $("photo-img").src = cat.src;
-    $("photo-name").textContent = cat.name;
-    photo.setAttribute("aria-label", `Photo of ${cat.name}. Click it.`);
-    $("link-text").textContent = cat.link;
-    link.href = cat.url;
+    $("sign").textContent = sailor.sign;
+    $("photo-img").src = sailor.src;
+    $("photo-name").textContent = sailor.name;
+    photo.setAttribute("aria-label", `Photo of ${sailor.name}. Click it.`);
+    $("link-text").textContent = sailor.link;
+    link.href = sailor.url;
     link.hidden = true;
     $("confetti").replaceChildren();
 
-    door.setAttribute("aria-label", `Open the door. The sign says: ${cat.sign}`);
+    door.setAttribute("aria-label", `Open the hatch. The sign says: ${sailor.sign}`);
     door.disabled = false;
     photo.disabled = true;
-    say("Do not open this door", `Door ${index + 1} of ${doors.length}. We mean it.`);
+    say("Do not open this hatch", `Hatch ${index + 1} of ${doors.length}. That's an order.`);
   }
 
   function openDoor() {
@@ -111,25 +113,25 @@
     door.disabled = true;
     photo.disabled = false;
     photo.focus({ preventScroll: true });
-    say(`Oh no. It's ${doors[index].name}.`, "Whatever you do, don't poke the photo.");
+    say(`${doors[index].name} on deck!`, "Salute the photo. Do NOT poke the photo.");
     sounds.creak();
-    sounds.meow();
+    sounds.whistle();
   }
 
   async function pokePhoto() {
     if (app.dataset.state !== "open") return;
-    app.dataset.state = "horking";
-    say("You poked the photo", "hhhk… hhhHHK… HHHHORK");
-    sounds.hork();
-    await wait(HORK_MS);
+    app.dataset.state = "alarm";
+    say("You poked the photo", "AWOOOGA! AWOOOGA! Battle stations!");
+    sounds.alarm();
+    await wait(ALARM_MS);
 
     app.dataset.state = "revealed";
     photo.disabled = true;
     link.hidden = false;
     link.focus({ preventScroll: true });
-    say("It coughed up a link", doors[index].says);
-    next.textContent = index === doors.length - 1 ? "Start over. Learn nothing." : "Slam it. Next door.";
-    sounds.splat();
+    say("Link torpedo away!", doors[index].says);
+    next.textContent = index === doors.length - 1 ? "Set sail again. Learn nothing." : "Seal it. Next hatch.";
+    sounds.launch();
     confetti();
   }
 
@@ -138,7 +140,7 @@
     app.dataset.state = "closed";
     link.hidden = true;
     sounds.slam();
-    // Swap the cat only once the door hides it.
+    // Swap the sailor only once the door hides it.
     await wait(SLAM_MS);
     index = (index + 1) % doors.length;
     showDoor();
@@ -160,17 +162,6 @@
   }
 
   /* ---------- setup ---------- */
-
-  // The link is a hairball, so it needs hair: strands all around its edge.
-  for (let i = 0; i < 64; i++) {
-    const angle = (i / 64) * Math.PI * 2;
-    const strand = document.createElement("i");
-    strand.style.left = 50 + Math.cos(angle) * 47 + "%";
-    strand.style.top = 50 + Math.sin(angle) * 40 + "%";
-    strand.style.height = rand(14, 26) + "px";
-    strand.style.rotate = angle - Math.PI / 2 + rand(-0.5, 0.5) + "rad";
-    $("fur").append(strand);
-  }
 
   // The door watches you.
   window.addEventListener("pointermove", (e) => {
@@ -195,13 +186,13 @@
 
   // Load every photo up front so a missing file drops that door instead of
   // leaving someone staring at an empty frame.
-  function loadDoor(cat) {
-    const src = "cats/" + encodeURI(cat.photo);
+  function loadDoor(sailor) {
+    const src = "crew/" + encodeURI(sailor.photo);
     return new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => resolve({ ...cat, src });
+      img.onload = () => resolve({ ...sailor, src });
       img.onerror = () => {
-        console.warn("Could not load cat picture:", src);
+        console.warn("Could not load crew picture:", src);
         resolve(null);
       };
       img.src = src;
@@ -211,6 +202,6 @@
   Promise.all(listed.map(loadDoor)).then((loaded) => {
     doors = loaded.filter(Boolean);
     if (doors.length) showDoor();
-    else say("The cats got out", "No photos found. Add some to the cats folder and list them in cats/cats.js.");
+    else say("Man overboard", "No photos found. Add some to the crew folder and list them in crew/crew.js.");
   });
 })();
