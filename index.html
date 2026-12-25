@@ -3,35 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Cat Clicker</title>
+  <title>Do Not Open This Door</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="app">
-    <section id="screen-start" class="screen center">
-      <img id="mascot-start" class="mascot" alt="" hidden>
-      <h1>Cat Clicker</h1>
-      <p class="lede">Catch <strong id="goal-label">10</strong> cats to win.</p>
-      <button id="btn-start" class="btn" type="button">Start</button>
-      <p id="start-error" class="error" role="alert" hidden>No cat pictures found. Add images to the cats folder and list their names in cats/cats.js.</p>
-    </section>
+  <main id="app" data-state="closed">
+    <button id="btn-sound" type="button" aria-pressed="true">Sound</button>
 
-    <section id="screen-play" class="screen" hidden>
-      <header class="hud">
-        <p class="count" aria-live="polite"><span id="score">0</span> / <span id="goal">10</span></p>
-        <div class="bar" aria-hidden="true"><div id="bar-fill"></div></div>
-        <button id="btn-sound" class="chip" type="button" aria-pressed="true">Sound</button>
-      </header>
-      <div id="field"></div>
-    </section>
+    <header aria-live="polite">
+      <h1 id="title">Do not open this door</h1>
+      <p id="subtitle">Loading cats…</p>
+    </header>
 
-    <section id="screen-win" class="screen center" hidden>
-      <div id="confetti" class="confetti" aria-hidden="true"></div>
-      <img id="mascot-win" class="mascot" alt="" hidden>
-      <h1>You win!</h1>
-      <p id="win-message" class="lede"></p>
-      <button id="btn-again" class="btn" type="button">Play again</button>
-    </section>
+    <div id="doorway">
+      <div id="room">
+        <button id="photo" type="button" disabled>
+          <span class="print"><img id="photo-img" alt="" draggable="false"></span>
+          <span id="photo-name"></span>
+        </button>
+      </div>
+      <button id="door" type="button" disabled>
+        <span class="face" aria-hidden="true">
+          <span class="eye"><i></i></span><span class="eye"><i></i></span>
+        </span>
+        <span id="sign"></span>
+        <span class="flap" aria-hidden="true"></span>
+        <span class="knob" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+      </button>
+    </div>
+
+    <div id="floor">
+      <p id="mat" aria-hidden="true">wipe your paws</p>
+      <a id="link" target="_blank" rel="noopener noreferrer" hidden>
+        <span id="fur" aria-hidden="true"></span>
+        <span id="link-text"></span>
+      </a>
+    </div>
+
+    <button id="btn-next" type="button">Slam it. Next door.</button>
+    <div id="confetti" aria-hidden="true"></div>
   </main>
 
   <script src="cats/cats.js"></script>

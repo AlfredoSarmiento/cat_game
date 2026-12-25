@@ -1,67 +1,40 @@
 (() => {
   "use strict";
 
-  const config = window.CATS_CONFIG || {};
-  const goal = Number.isInteger(config.goal) && config.goal > 0 ? config.goal : 10;
-  const names = Array.isArray(config.cats) ? config.cats : [];
+  // The page is always in one of these states (data-state on #app):
+  //   closed -> open -> horking -> revealed -> closed (next door)
 
-  const MARGIN = 8;
-  const CONFETTI_COLORS = ["#ff4f87", "#ffb703", "#2ec4b6", "#7b61ff", "#ffffff"];
+  const listed = (window.CATS_CONFIG && window.CATS_CONFIG.doors) || [];
+  const DOOR_COLORS = ["#e4572e", "#3d6fd9", "#8a4fbf", "#1f8a5b", "#d63a7c"];
+  const CONFETTI = ["🐟", "🐾", "🧶", "🍞", "🐁"];
+  const HORK_MS = 1300;
+  const SLAM_MS = 420;
 
   const $ = (id) => document.getElementById(id);
-  const screens = { start: $("screen-start"), play: $("screen-play"), win: $("screen-win") };
-  const field = $("field");
-  const scoreEl = $("score");
-  const barFill = $("bar-fill");
-  const startError = $("start-error");
+  const app = $("app");
+  const door = $("door");
+  const photo = $("photo");
+  const link = $("link");
+  const next = $("btn-next");
   const soundBtn = $("btn-sound");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  let pool = [];
-  let score = 0;
-  let startedAt = 0;
-  let lastSrc = null;
-  let lastPos = null;
-  let current = null;
+  let doors = [];
+  let index = 0;
   let soundOn = true;
   let audio = null;
 
   const rand = (min, max) => min + Math.random() * (max - min);
-  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, reducedMotion.matches ? 0 : ms));
 
-  function showScreen(name) {
-    for (const key of Object.keys(screens)) screens[key].hidden = key !== name;
-  }
-
-  // Load every sticker up front so a missing file is dropped before the game
-  // starts and each cat appears instantly when it is its turn.
-  function loadSticker(name) {
-    const src = "cats/" + encodeURI(name);
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
-        resolve({ src, ratio });
-      };
-      img.onerror = () => {
-        console.warn("Could not load cat picture:", src);
-        resolve(null);
-      };
-      img.src = src;
-    });
-  }
-
-  const ready = Promise.all(names.map(loadSticker)).then((list) => list.filter(Boolean));
-
-  function showMascot(img, stickers) {
-    if (!stickers.length) return;
-    img.src = pick(stickers).src;
-    img.hidden = false;
+  function say(title, subtitle) {
+    $("title").textContent = title;
+    $("subtitle").textContent = subtitle;
   }
 
   /* ---------- sound ---------- */
 
-  function ensureAudio() {
+  function wakeAudio() {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === "suspended") audio.resume();
@@ -70,177 +43,174 @@
     }
   }
 
-  function tone(freq, delay = 0, length = 0.15) {
+  // Glide one oscillator through a list of pitches, spread evenly over `length`.
+  function glide(pitches, { type = "triangle", delay = 0, length = 0.3, volume = 0.15, filter = 0 } = {}) {
     if (!soundOn || !audio) return;
-    try {
-      const t = audio.currentTime + delay;
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, t);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.5, t + length * 0.6);
-      gain.gain.setValueAtTime(0.2, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + length);
-      osc.connect(gain);
-      gain.connect(audio.destination);
-      osc.start(t);
-      osc.stop(t + length + 0.02);
-    } catch (err) {
-      /* sound is optional */
-    }
-  }
-
-  const boop = () => tone(rand(420, 640));
-  const fanfare = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.25));
-
-  /* ---------- cats ---------- */
-
-  function place(cat) {
-    const w = cat.offsetWidth;
-    const h = cat.offsetHeight;
-    const maxX = Math.max(0, field.clientWidth - w - MARGIN * 2);
-    const maxY = Math.max(0, field.clientHeight - h - MARGIN * 2);
-    let x = MARGIN;
-    let y = MARGIN;
-    // Try a few times to avoid popping up right where the last cat was.
-    for (let i = 0; i < 8; i++) {
-      x = MARGIN + Math.random() * maxX;
-      y = MARGIN + Math.random() * maxY;
-      if (!lastPos || Math.hypot(x - lastPos.x, y - lastPos.y) > 120) break;
-    }
-    cat.style.left = x + "px";
-    cat.style.top = y + "px";
-    lastPos = { x, y };
-  }
-
-  function spawnCat() {
-    // Never show the same sticker twice in a row (unless there is only one).
-    const choices = pool.length > 1 ? pool.filter((s) => s.src !== lastSrc) : pool;
-    const sticker = pick(choices);
-    lastSrc = sticker.src;
-
-    const fw = field.clientWidth - MARGIN * 2;
-    const fh = field.clientHeight - MARGIN * 2;
-    const longest = Math.min(Math.max(Math.min(fw, fh) * rand(0.24, 0.4), 90), 200);
-    let w = sticker.ratio >= 1 ? longest : longest * sticker.ratio;
-    let h = sticker.ratio >= 1 ? longest / sticker.ratio : longest;
-    const fit = Math.min(1, fw / w, fh / h);
-    w *= fit;
-    h *= fit;
-
-    const cat = document.createElement("button");
-    cat.type = "button";
-    cat.className = "cat";
-    cat.setAttribute("aria-label", "Cat! Click it");
-    cat.style.width = w + "px";
-    cat.style.height = h + "px";
-    cat.style.setProperty("--rot", rand(-12, 12).toFixed(1) + "deg");
-
-    const img = new Image();
-    img.src = sticker.src;
-    img.alt = "";
-    img.draggable = false;
-    cat.append(img);
-
-    cat.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      catchCat(cat);
+    const t = audio.currentTime + delay;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(pitches[0], t);
+    pitches.slice(1).forEach((f, i) => {
+      osc.frequency.exponentialRampToValueAtTime(f, t + (length * (i + 1)) / (pitches.length - 1));
     });
-    // detail === 0 means the click came from the keyboard (Enter or Space).
-    cat.addEventListener("click", (e) => {
-      if (e.detail === 0) catchCat(cat);
-    });
-
-    field.append(cat);
-    place(cat);
-    current = cat;
-    cat.focus({ preventScroll: true });
-  }
-
-  function catchCat(cat) {
-    if (cat.classList.contains("caught")) return;
-    cat.classList.add("caught");
-    setTimeout(() => cat.remove(), 220);
-    current = null;
-
-    score += 1;
-    renderScore();
-    boop();
-
-    if (score >= goal) {
-      setTimeout(win, 300);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+    if (filter) {
+      const band = audio.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = filter;
+      osc.connect(band).connect(gain);
     } else {
-      spawnCat();
+      osc.connect(gain);
     }
+    gain.connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + length + 0.02);
   }
 
-  function renderScore() {
-    scoreEl.textContent = score;
-    barFill.style.width = (score / goal) * 100 + "%";
-  }
+  const sounds = {
+    creak: () => glide([70, 130, 90, 190, 120, 260], { type: "sawtooth", length: 0.8, filter: 900, volume: 0.3 }),
+    meow: () => glide([480, 820, 760, 390], { type: "sawtooth", delay: 0.7, length: 0.6, filter: 1300, volume: 0.35 }),
+    hork: () => [0, 0.35, 0.7].forEach((delay, i) =>
+      glide([110 + i * 25, 240 + i * 40, 80], { type: "sawtooth", delay, length: 0.28, filter: 500, volume: 0.4 })),
+    splat: () => {
+      glide([700, 90], { length: 0.2, volume: 0.25 });
+      glide([260, 520, 300, 460, 340], { delay: 0.2, length: 0.5 });
+    },
+    slam: () => glide([140, 35], { type: "square", length: 0.25, volume: 0.25 }),
+  };
 
-  /* ---------- game flow ---------- */
+  /* ---------- the four moments ---------- */
 
-  async function startGame() {
-    ensureAudio();
-    pool = await ready;
-    if (!pool.length) {
-      startError.hidden = false;
-      return;
-    }
-    startError.hidden = true;
+  function showDoor() {
+    const cat = doors[index];
+    app.dataset.state = "closed";
+    app.style.setProperty("--door", DOOR_COLORS[index % DOOR_COLORS.length]);
 
-    score = 0;
-    lastSrc = null;
-    lastPos = null;
-    field.replaceChildren();
+    $("sign").textContent = cat.sign;
+    $("photo-img").src = cat.src;
+    $("photo-name").textContent = cat.name;
+    photo.setAttribute("aria-label", `Photo of ${cat.name}. Click it.`);
+    $("link-text").textContent = cat.link;
+    link.href = cat.url;
+    link.hidden = true;
     $("confetti").replaceChildren();
-    renderScore();
-    showScreen("play");
-    startedAt = performance.now();
-    spawnCat();
+
+    door.setAttribute("aria-label", `Open the door. The sign says: ${cat.sign}`);
+    door.disabled = false;
+    photo.disabled = true;
+    say("Do not open this door", `Door ${index + 1} of ${doors.length}. We mean it.`);
   }
 
-  function win() {
-    const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
-    $("win-message").textContent = `${goal} ${goal === 1 ? "cat" : "cats"} caught in ${seconds} seconds.`;
-    showMascot($("mascot-win"), pool);
-    showScreen("win");
-    fanfare();
+  function openDoor() {
+    if (app.dataset.state !== "closed") return;
+    wakeAudio();
+    app.dataset.state = "open";
+    door.disabled = true;
+    photo.disabled = false;
+    photo.focus({ preventScroll: true });
+    say(`Oh no. It's ${doors[index].name}.`, "Whatever you do, don't poke the photo.");
+    sounds.creak();
+    sounds.meow();
+  }
+
+  async function pokePhoto() {
+    if (app.dataset.state !== "open") return;
+    app.dataset.state = "horking";
+    say("You poked the photo", "hhhk… hhhHHK… HHHHORK");
+    sounds.hork();
+    await wait(HORK_MS);
+
+    app.dataset.state = "revealed";
+    photo.disabled = true;
+    link.hidden = false;
+    link.focus({ preventScroll: true });
+    say("It coughed up a link", doors[index].says);
+    next.textContent = index === doors.length - 1 ? "Start over. Learn nothing." : "Slam it. Next door.";
+    sounds.splat();
     confetti();
+  }
+
+  async function slamDoor() {
+    if (app.dataset.state !== "revealed") return;
+    app.dataset.state = "closed";
+    link.hidden = true;
+    sounds.slam();
+    // Swap the cat only once the door hides it.
+    await wait(SLAM_MS);
+    index = (index + 1) % doors.length;
+    showDoor();
+    door.focus({ preventScroll: true });
   }
 
   function confetti() {
     if (reducedMotion.matches) return;
-    const layer = $("confetti");
-    layer.replaceChildren();
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 36; i++) {
       const bit = document.createElement("i");
+      bit.textContent = CONFETTI[i % CONFETTI.length];
       bit.style.left = rand(0, 100) + "%";
-      bit.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
-      bit.style.animationDelay = rand(0, 0.8).toFixed(2) + "s";
-      bit.style.animationDuration = rand(2, 4).toFixed(2) + "s";
-      bit.style.setProperty("--drift", rand(-60, 60).toFixed(0) + "px");
-      layer.append(bit);
+      bit.style.fontSize = rand(18, 38) + "px";
+      bit.style.animationDelay = rand(0, 0.7) + "s";
+      bit.style.animationDuration = rand(1.8, 3.4) + "s";
+      bit.style.setProperty("--drift", rand(-80, 80) + "px");
+      $("confetti").append(bit);
     }
   }
 
-  /* ---------- wiring ---------- */
+  /* ---------- setup ---------- */
 
-  $("goal").textContent = goal;
-  $("goal-label").textContent = goal;
+  // The link is a hairball, so it needs hair: strands all around its edge.
+  for (let i = 0; i < 64; i++) {
+    const angle = (i / 64) * Math.PI * 2;
+    const strand = document.createElement("i");
+    strand.style.left = 50 + Math.cos(angle) * 47 + "%";
+    strand.style.top = 50 + Math.sin(angle) * 40 + "%";
+    strand.style.height = rand(14, 26) + "px";
+    strand.style.rotate = angle - Math.PI / 2 + rand(-0.5, 0.5) + "rad";
+    $("fur").append(strand);
+  }
 
-  $("btn-start").addEventListener("click", startGame);
-  $("btn-again").addEventListener("click", startGame);
+  // The door watches you.
+  window.addEventListener("pointermove", (e) => {
+    if (app.dataset.state !== "closed") return;
+    for (const eye of document.querySelectorAll(".eye")) {
+      const box = eye.getBoundingClientRect();
+      const dx = e.clientX - (box.left + box.width / 2);
+      const dy = e.clientY - (box.top + box.height / 2);
+      const reach = Math.min(1, Math.hypot(dx, dy) / 80) * box.width * 0.22;
+      const angle = Math.atan2(dy, dx);
+      eye.firstElementChild.style.translate = `${Math.cos(angle) * reach}px ${Math.sin(angle) * reach}px`;
+    }
+  });
 
+  door.addEventListener("click", openDoor);
+  photo.addEventListener("click", pokePhoto);
+  next.addEventListener("click", slamDoor);
   soundBtn.addEventListener("click", () => {
     soundOn = !soundOn;
     soundBtn.setAttribute("aria-pressed", String(soundOn));
   });
 
-  window.addEventListener("resize", () => {
-    if (current) place(current);
-  });
+  // Load every photo up front so a missing file drops that door instead of
+  // leaving someone staring at an empty frame.
+  function loadDoor(cat) {
+    const src = "cats/" + encodeURI(cat.photo);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ ...cat, src });
+      img.onerror = () => {
+        console.warn("Could not load cat picture:", src);
+        resolve(null);
+      };
+      img.src = src;
+    });
+  }
 
-  ready.then((stickers) => showMascot($("mascot-start"), stickers));
+  Promise.all(listed.map(loadDoor)).then((loaded) => {
+    doors = loaded.filter(Boolean);
+    if (doors.length) showDoor();
+    else say("The cats got out", "No photos found. Add some to the cats folder and list them in cats/cats.js.");
+  });
 })();
