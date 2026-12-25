@@ -35,4 +35,3 @@ Each block is one door, shown in order. Add or remove as many as you like. A doo
 | `game.js` | How the door, photo and link behave |
 | `crew/crew.js` | Your doors: photos, jokes and links. The one file you edit. |
 | `crew/*.svg` | The crew |
-| `cats/*.png` | Cat photos from the old version. Not used right now. |
